@@ -1,0 +1,7 @@
+.issue-detail {
+    overflow-wrap: anywhere;
+}
+
+.issue-detail-description {
+    white-space: pre-wrap;
+}

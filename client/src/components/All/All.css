@@ -1,0 +1,8 @@
+.issueCard .card-title {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.issueCard .card-text {
+    overflow-wrap: anywhere;
+}
