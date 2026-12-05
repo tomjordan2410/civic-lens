@@ -1,0 +1,25 @@
+# fly.toml app configuration file generated for civic-lens-api-tj on 2026-12-04T20:42:11Z
+#
+# See https://docs.fly.io/reference/configuration for information about how to use this file.
+#
+
+app = 'civic-lens-api-tj'
+primary_region = 'lhr'
+
+[build]
+[env]
+  NODE_ENV = "production"
+  HOST = "0.0.0.0"
+  PORT = "4000"
+  SALT = "10"
+[http_service]
+  internal_port = 4000
+  force_https = true
+  auto_stop_machines = 'stop'
+  auto_start_machines = true
+  min_machines_running = 0
+  processes = ['app']
+
+[[vm]]
+  memory = '1gb'
+  cpus = 1

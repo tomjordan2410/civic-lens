@@ -1,0 +1,13 @@
+:80 {
+    handle_path /api/* {
+        reverse_proxy https://civic-lens-api-tj.fly.dev {
+            header_up Host {upstream_hostport}
+        }
+    }
+
+    handle {
+        root * /srv
+        try_files {path} /index.html
+        file_server
+    }
+}
