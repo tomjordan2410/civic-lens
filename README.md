@@ -1,158 +1,235 @@
-# Civic Lens
+# CivicLens
 
-The React client and Express backend use TypeScript with strict checking. Existing application behavior and dependency version ranges are preserved. Node.js 24 is recommended (the conversion was checked on Node.js 24.20.0).
+CivicLens is a full-stack application for reporting and tracking local community issues. Users can create an account, report an issue, view other reports, and vote on issues that matter to them.
 
-## Install and run
+**[Live application](https://civic-lens-by-tj.chickenkiller.com)** · **[API health](https://civic-lens-by-tj.chickenkiller.com/api/health)** · **[GitHub Actions](https://github.com/tomjordan2410/civic-lens/actions)**
 
-Install dependencies separately in each package with `npm ci`.
+Built as a full-stack bootcamp project, with a Dockerized React frontend and Express backend deployed to AWS EC2. GitHub Actions runs automated checks and deploys passing changes after they are merged into `main`.
+
+## Features
+
+- Register, log in, and log out, with JWT authentication and bcrypt password hashing.
+- Create community reports with a title, description, and category.
+- Browse reports and view individual issue details.
+- Edit or delete your own reports; the API checks ownership.
+- Update an issue's status between **Open** and **Resolved**.
+- Vote on an issue, with duplicate votes prevented for the same user and issue.
+- Use the JSON API independently of the React frontend, for example through Postman.
+- Access the deployed application over HTTPS.
+
+## Technology
+
+| Area | Tools |
+| --- | --- |
+| Frontend | React, TypeScript, Vite, React Router, Bootstrap |
+| Backend | Node.js 24, Express, TypeScript |
+| Database | PostgreSQL 18, Sequelize |
+| Authentication | JSON Web Tokens, bcrypt |
+| Testing | Jest, Supertest, container HTTP smoke checks |
+| Containers | Docker, Docker Compose, Caddy |
+| Hosting | AWS EC2, Ubuntu 24.04, Nginx |
+| Domain and HTTPS | FreeDNS, Let's Encrypt, Certbot |
+| CI/CD | GitHub Actions, SSH deployment, protected `main` branch |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Browser[Browser or API client] -->|HTTPS| Nginx[Nginx on EC2]
+    Nginx -->|127.0.0.1:8080| Client[Frontend container: Caddy and React]
+    Client -->|/api requests| Backend[Backend container: Express]
+    Backend --> Database[(PostgreSQL container)]
+    Database --- Volume[Persistent Docker volume]
+```
+
+Nginx handles public HTTP/HTTPS traffic and TLS certificates. Caddy serves the built React files, provides the fallback for React routes, and forwards `/api` requests to `backend:4000` on the Compose network.
+
+The frontend container's host port is bound to loopback. The backend and database do not publish host ports. Application data is stored in a named PostgreSQL volume and survives normal container recreation.
+
+## Repository structure
+
+```text
+.github/workflows/           CI and CD workflows
+backend/
+  __tests__/                 Authentication, issue, voting, and health tests
+  src/                       Controllers, middleware, models, and routes
+  migrations/                Sequelize migration source files
+  app.ts                     Express app and /api route mounting
+  server.ts                  Database connection and HTTP server startup
+  Dockerfile                 Backend production build and runtime
+client/
+  src/                       React components, API service, and types
+  Caddyfile                  Static hosting and API proxy
+  Dockerfile                 Development frontend container
+  Dockerfile.production      React build and Caddy runtime
+deploy/nginx/               Host Nginx configuration template
+scripts/
+  deploy.sh                  EC2 container deployment
+  smoke.mjs                  Frontend and API HTTP checks
+docker-compose.yml           Local development services
+docker-compose.production.yml Production services and health checks
+.env.example                 Production environment template
+```
+
+## Run locally
+
+### Prerequisites
+
+- Git.
+- Docker Engine or Docker Desktop, with Docker Compose.
+- Node.js 24 and npm if running builds or tests directly on your computer.
+
+### Development with Docker
+
+Clone the repository:
+
+```bash
+git clone https://github.com/tomjordan2410/civic-lens.git
+cd civic-lens
+```
+
+For a fresh checkout, copy the environment template:
+
+```bash
+cp .env.example .env
+```
+
+Generate a secret using `openssl rand -hex 32` and set `JWT_KEY` in `.env`. The development Compose file supplies its own local database settings; `POSTGRES_PASSWORD` from the production template is not used by that file.
+
+Start the services:
+
+```bash
+docker compose --project-name civic-lens-dev up --build
+```
+
+- Frontend: `http://localhost:5173`
+- API: `http://127.0.0.1:4000/api`
+- Health: `http://127.0.0.1:4000/api/health`
+
+The development database password in `docker-compose.yml` is for local use. Keep development and production on separate Compose project names so their database volumes remain separate.
+
+Stop development containers with:
+
+```bash
+docker compose --project-name civic-lens-dev down
+```
+
+### Production containers locally
+
+In a fresh checkout, copy `.env.example` to `.env`. Set **both** `POSTGRES_PASSWORD` and `JWT_KEY`, using a separate `openssl rand -hex 32` value for each. Hexadecimal passwords are safe to embed in the database connection URL.
+
+```bash
+docker compose --project-name civic-lens-local -f docker-compose.production.yml up -d --build --wait
+```
+
+Open `http://127.0.0.1:8080`. This checks the container setup locally; the EC2 host's Nginx and HTTPS configuration are separate.
+
+Do not commit `.env`, private keys, passwords, or tokens. Do not overwrite an existing configured `.env` when updating an installation.
+
+## Build and test
+
+Install dependencies separately in each package. From the repository root:
+
+```bash
+cd backend
+npm ci
+npm run build
+npm test -- --ci --runInBand
+cd ../client
+npm ci
+npm run build
+cd ..
+```
+
+**Build the backend before running Jest:** the tests import compiled files from `backend/dist`.
+
+The backend test suites cover registration, login, authentication failures, issue operations, ownership checks, voting, and the health endpoint. They mock Sequelize models and database operations. The frontend currently has no separate unit-test suite; its production build checks compilation.
+
+CI additionally starts the production containers with a disposable PostgreSQL database and runs `scripts/smoke.mjs`. These HTTP checks verify the React page, client-side route fallback, API proxy, health response, and authentication requirement. They do not replace a full browser test suite or authenticated database integration tests.
+
+### Useful package scripts
 
 | Directory | Command | Purpose |
 | --- | --- | --- |
-| `client` | `npm run dev` | Start Vite development server |
-| `client` | `npm run compile` | Check TypeScript without emitting files |
-| `client` | `npm run build` | Check TypeScript and build production assets in `dist` |
-| `client` | `npm run lint` | Run ESLint with TypeScript and React rules |
-| `client` | `npm run preview` | Preview the production client build |
-| `backend` | `npm run dev` | Run TypeScript through tsx with nodemon |
-| `backend` | `npm run compile` | Compile backend, configuration, scripts, and migrations to `dist` |
-| `backend` | `npm run build` | Run backend compilation |
-| `backend` | `npm start` | Run `dist/server.js` after building |
-| `backend` | `npm run generate-migration -- migration-name` | Generate a typed migration in `migrations` |
-| `backend` | `npm run migrate` | Build and run compiled migrations against the configured database |
+| `backend` | `npm run dev` | Run the backend with TypeScript and automatic restarts |
+| `backend` | `npm run build` | Compile TypeScript to `dist` |
+| `backend` | `npm start` | Start the compiled `dist/server.js` |
+| `backend` | `npm test` | Run Jest |
+| `backend` | `npm run generate-migration -- migration-name` | Generate a typed migration |
+| `backend` | `npm run migrate` | Compile and run migrations against the configured database |
+| `client` | `npm run dev` | Start Vite |
+| `client` | `npm run build` | Type-check and build React |
+| `client` | `npm run lint` | Run ESLint |
 
-The backend continues to read `backend/.env`, then the repository `.env`, in both development and compiled execution. It uses the existing `HOST`, `PORT`, `DB_URL`, `JWT_KEY`, and `SALT` settings; the Sequelize CLI configuration also uses `DB_USER` and `DB_PASSWORD`.
+Running the backend outside Compose also requires a reachable PostgreSQL database and environment settings for `DB_URL`, `JWT_KEY`, `SALT`, `HOST`, and `PORT`. It reads `backend/.env`, followed by the root `.env`; existing process environment variables take precedence. Migration source files are TypeScript and are compiled before Sequelize CLI executes them.
 
-Migration source files use `.ts`; compiled migration filenames retain `.js` and their original timestamps/names so existing Sequelize migration history remains valid. Sequelize CLI runs the compiled files, consistent with its [JavaScript migration interface](https://sequelize.org/docs/v6/other-topics/migrations/).
+## API
 
-## Existing dependency compatibility review
+Production base URL:
 
-All existing dependencies are retained with their original version ranges. No TypeScript incompatibility required replacing a package.
-
-| Existing dependency | TypeScript integration |
-| --- | --- |
-| `bcrypt` | Added `@types/bcrypt`; native hashing checked at runtime |
-| `cors` | Added `@types/cors` |
-| `dotenv` | Bundled declarations |
-| `express` | Added Express 5 `@types/express`; typed routes and middleware |
-| `jsonwebtoken` | Added `@types/jsonwebtoken`; token signing and verification checked |
-| `pg` | Added `@types/pg`; remains Sequelize's PostgreSQL driver |
-| `pg-hstore` | Loaded internally by Sequelize; no direct application import requires declarations |
-| `sequelize` | Bundled declarations; typed models using the existing `define` API |
-| `nodemon` | Continues as the development watcher, launching tsx |
-| `sequelize-cli` | Retained; runs compiled migrations and configuration; generator wraps its existing template |
-| `bootstrap` | Added `@types/bootstrap` for the Offcanvas JavaScript import; CSS imports supported by Vite |
-| `react` | Existing `@types/react` retained |
-| `react-dom` | Existing `@types/react-dom` retained |
-| `react-router-dom` | Bundled declarations |
-| `@eslint/js` | Retained recommended rules alongside TypeScript rules |
-| `@types/react` | Existing declarations compile with the converted components |
-| `@types/react-dom` | Existing declarations compile with the React entry point |
-| `@vitejs/plugin-react` | Retained; processes TSX in the verified production build |
-| `eslint` | Retained; TypeScript parsing/rules added through `typescript-eslint` |
-| `eslint-plugin-react-hooks` | Existing rules pass on the converted components |
-| `eslint-plugin-react-refresh` | Existing rules pass on the converted components |
-| `globals` | Existing browser-global configuration retained |
-| `vite` | Retained; processes TypeScript, TSX, CSS, and TypeScript configuration |
-
-Added development tooling: TypeScript 5.9, Node.js 24 declarations, tsx (backend), and typescript-eslint (client), plus the declaration packages noted above. The backend Jest suites exercise authentication, issues, and voting with mocked database models. Build the backend before running `npm test -- --ci`. CI also starts the production containers and checks HTTP routing against a real PostgreSQL-backed server.
-
-
-## AWS deployment with Docker
-
-Traffic flows from host Nginx (HTTPS with Certbot) to the frontend container on
-`127.0.0.1:8080`. Caddy serves React, including its page-refresh fallback, and
-preserves `/api` when forwarding to `backend:4000`. Only Nginx is public; neither
-PostgreSQL nor the backend publishes a host port. Development requests also use
-`http://127.0.0.1:4000/api`.
-
-### First deployment on EC2
-
-Install Git, curl, Nginx, Docker Engine, and the Compose plugin on Ubuntu 24.04.
-Enable Docker and Nginx at boot. Give the deployment user Docker access, and clone
-this repository into `/var/www/civic-lens`, owned by that user. Host Node, PM2,
-and PostgreSQL installations are not needed.
-
-After the deployment changes have been merged, run on EC2:
-
-```bash
-cd /var/www/civic-lens
-git pull --ff-only origin main
-cp .env.example .env
-chmod 600 .env
-openssl rand -hex 32
-openssl rand -hex 32
-nano .env
+```text
+https://civic-lens-by-tj.chickenkiller.com/api
 ```
 
-Paste the two generated values into `POSTGRES_PASSWORD` and `JWT_KEY`, respectively.
-Do not share them or commit `.env`. Hexadecimal passwords avoid URL-encoding issues
-in `DB_URL`. The Compose file supplies the remaining backend settings.
+| Method | Endpoint | Purpose | Authentication |
+| --- | --- | --- | --- |
+| GET | `/health` | HTTP health status | Public |
+| POST | `/register` | Register and receive a token | Public |
+| POST | `/login` | Log in and receive a token | Public |
+| GET | `/issues` | List issues | Bearer token |
+| GET | `/issues/:id` | View an issue | Bearer token |
+| POST | `/new` | Create an issue | Bearer token |
+| PUT | `/issues/:id` | Update an issue | Owner's token |
+| DELETE | `/issues/:id` | Delete an issue | Owner's token |
+| POST | `/issues/:id/vote` | Vote on an issue | Bearer token |
 
-```bash
-bash scripts/deploy.sh
+Registration accepts `fullName`, `email`, and `password`. Login accepts `email` and `password`. Both return a `token` and basic user details; tokens expire after 24 hours.
+
+Send JSON request bodies with `Content-Type: application/json`. For protected routes, add this header in Postman or another HTTP client:
+
+```text
+Authorization: Bearer YOUR_TOKEN
 ```
 
-The script uses a stable Compose project name, builds both application images,
-waits for health checks, then checks the API through Caddy. Database files persist
-in the project's `postgres_data` volume. Do not run `docker compose down --volumes`
-on EC2. Changing the password in `.env` does not change credentials in an already
-initialized database; coordinate password changes with PostgreSQL itself.
+Example issue body for `POST /new`:
 
-The server currently uses `db.sync()` at startup to create missing tables. This
-is not a versioned schema migration strategy and does not automatically apply all
-future schema changes. Review and apply migrations deliberately before releasing
-schema changes, with a database backup.
-
-### Nginx and HTTPS
-
-```bash
-sudo cp deploy/nginx/civic-lens.conf /etc/nginx/sites-available/civic-lens
-sudo ln -s /etc/nginx/sites-available/civic-lens /etc/nginx/sites-enabled/civic-lens
+```json
+{
+  "title": "Pothole near the library",
+  "description": "A large pothole needs repairing near the entrance.",
+  "category": "Roads & Potholes"
+}
 ```
 
-Disable the enabled Ubuntu default site before enabling this default server.
-Test with `sudo nginx -t`, then run `sudo systemctl reload nginx`. Once your DNS A
-record points to EC2, replace `server_name _;` in the installed file with your
-hostname, test and reload, and configure Certbot for that hostname. Test renewal
-with `sudo certbot renew --dry-run`. Leave ports 80 and 443 accessible publicly;
-keep 4000, 5432, and 8080 closed. Restrict SSH to the addresses needed for access.
+Health check:
 
-### CI/CD
+```bash
+curl https://civic-lens-by-tj.chickenkiller.com/api/health
+```
 
-`.github/workflows/ci.yml` runs on pull requests and is reused by CD. It compiles
-and tests the backend, builds React, builds and starts the production containers
-with disposable credentials, and checks the frontend, SPA fallback, API proxy,
-and unauthenticated API access. The client has no separate unit-test script.
+Expected response: `{"status":"ok"}`. The health endpoint checks HTTP availability; it does not query the database on every request.
 
-`.github/workflows/cd.yml` validates every push to `main` before its dependent
-SSH deployment job. Add these GitHub Actions repository secrets before enabling
-successful automated deployment:
+## AWS deployment
 
-| Secret | Value |
-| --- | --- |
-| `EC2_HOST` | Server public IPv4 or hostname |
-| `EC2_USER` | `ubuntu` |
-| `EC2_SSH_KEY` | Dedicated deployment private key (noninteractive, no passphrase) |
-| `EC2_KNOWN_HOSTS` | Server host-key entry, verified through a trusted connection |
+The deployed application runs on an Ubuntu 24.04 EC2 instance, with the repository at `/var/www/civic-lens`. Docker runs the frontend, backend, and PostgreSQL. Nginx runs on the host, and FreeDNS points the public hostname to EC2. Certbot configures the Let's Encrypt certificate and certificate renewal.
 
-Append the deployment public key to the server user's `authorized_keys`. The
-runner must be allowed to reach EC2 on port 22, and EC2 must be able to fetch the
-repository noninteractively. Your phone/hotspot IP rules do not permit GitHub
-runners automatically. Choose an appropriate runner/network access arrangement.
-Keep strict host-key verification enabled.
+### Initial server setup
 
-Require CI checks and pull requests in the `main` branch rules. CD checks out the
-exact validated commit on EC2 in detached mode, so do not edit tracked files on
-the server. Future automated deployments fetch and check out new validated commits.
-For a manual deployment from detached mode, fetch and explicitly check out the
-intended commit rather than using `git pull`.
+1. Create EC2, configure SSH access, and allow public ports 80 and 443. Keep 4000, 5432, and 8080 closed publicly.
+2. Install Git, curl, Nginx, Docker Engine, and the Compose plugin. Enable Docker and Nginx at boot and grant the deployment user Docker access.
+3. Clone the repository into `/var/www/civic-lens`, owned by the deployment user.
+4. Copy `.env.example` to `.env`, set the two generated secrets, and restrict permissions with `chmod 600 .env`.
+5. Run `bash scripts/deploy.sh` from the repository root.
+6. Install `deploy/nginx/civic-lens.conf` as `/etc/nginx/sites-available/civic-lens`, enable its link in `sites-enabled`, and disable the conflicting Ubuntu default site.
+7. Set `server_name` to the chosen hostname. Run `sudo nginx -t` before reloading Nginx.
+8. Point a DNS A record at EC2. Once it resolves, use Certbot's Nginx integration to enable HTTPS for the hostname.
+9. Verify the application, API, and renewal with `sudo certbot renew --dry-run`.
 
-The deployment rebuilds images on EC2. Budget sufficient RAM/disk for builds;
-recreating services can cause brief downtime. Health-check failures fail the job,
-but there is no automatic rollback. Docker restart policies restore services after
-reboot when the Docker service is enabled. Keep database backups separately.
+The Compose file supplies `DB_URL`, `HOST=0.0.0.0`, `PORT=4000`, `NODE_ENV=production`, and `SALT=10`. Node, PM2, and PostgreSQL do not need separate host installations.
 
-For status and logs:
+### Operations
+
+From `/var/www/civic-lens` on EC2:
 
 ```bash
 docker compose --project-name civic-lens -f docker-compose.production.yml ps
@@ -160,12 +237,67 @@ docker compose --project-name civic-lens -f docker-compose.production.yml logs -
 curl --fail http://127.0.0.1:8080/api/health
 ```
 
-The health route checks HTTP availability; initial server startup authenticates
-and initializes the database before listening. It does not continuously query the
-database on each health request. Verify registration, login, issues, and voting
-through the public HTTPS address and independently with Postman before submission.
+Do not run `down --volumes` on the deployed stack: it deletes the database volume. Changing `POSTGRES_PASSWORD` in `.env` does not change an already initialized database password. Preserve credentials and coordinate database password changes deliberately.
 
-Fly.io settings remain separate. The Caddyfile defaults to the existing Fly API
-hostname when `API_UPSTREAM` is unset; Compose overrides it for AWS. Because API
-paths now include `/api`, redeploy both Fly apps together if updating them. The
-AWS workflow does not deploy to Fly or require `FLY_API_TOKEN`.
+## GitHub Actions CI/CD
+
+### Pull requests: continuous integration
+
+[ci.yml](.github/workflows/ci.yml) runs for pull requests targeting `main`. The required check, **Build, test, and verify containers**, installs dependencies, compiles the backend, runs Jest, builds React, starts production containers, and runs the HTTP smoke checks. Its temporary database is removed after the run.
+
+The `main` ruleset requires pull requests, successful CI, and an up-to-date branch. It also blocks force pushes and branch deletion.
+
+### Merges: continuous deployment
+
+[cd.yml](.github/workflows/cd.yml) runs when code is pushed to `main`, including after a pull request is merged:
+
+1. The `validate` job reuses the CI workflow for the merged commit.
+2. The `deploy` job requires successful validation through `needs: validate`.
+3. GitHub connects to EC2 using a dedicated deployment SSH key and verified server host key.
+4. EC2 fetches the repository and checks out the exact validated commit.
+5. [deploy.sh](scripts/deploy.sh) builds the images, recreates services as needed, waits for health checks, and checks the API through Caddy.
+
+Production deployments are serialized to avoid overlapping runs. SSH credentials are removed from the runner afterwards. Nginx and its certificate configuration are managed separately on the host.
+
+Required GitHub Actions repository secrets:
+
+| Secret | Purpose |
+| --- | --- |
+| `EC2_HOST` | EC2 public IP or hostname |
+| `EC2_USER` | Deployment user, currently `ubuntu` |
+| `EC2_SSH_KEY` | Dedicated private deployment key |
+| `EC2_KNOWN_HOSTS` | Verified SSH host-key entry for EC2 |
+
+The deployment public key is authorized on EC2. The server must accept SSH connections from the runner and be able to fetch GitHub noninteractively. The lecture's setup permits IPv4 SSH access globally with key authentication; a narrower network arrangement is a future hardening task.
+
+### Verification completed
+
+- A successful merge triggered validation and an automatic EC2 deployment.
+- HTTPS and certificate-renewal checks succeeded.
+- Registration, login, issue operations, and voting were checked manually on the live application.
+- A deliberately failing test was pushed on `verify-ci-blocks-failure` and opened as a pull request. CI failed and the required check blocked merging.
+- Removing that test restored passing CI. The intentional failure was not merged into `main`.
+
+The failed-test exercise verifies the pull-request gate. The CD workflow's separate dependency ensures its deployment job only runs after validation passes.
+
+Review run history in [GitHub Actions](https://github.com/tomjordan2410/civic-lens/actions) and the verification discussion in [pull requests](https://github.com/tomjordan2410/civic-lens/pulls?q=is%3Apr+head%3Averify-ci-blocks-failure). Keep screenshots of the failed test, blocked merge, restored check, and successful deployment with the project submission.
+
+### Updating the application
+
+Make changes on a branch, push it, and open a pull request into `main`. After required checks pass, merge the pull request. GitHub Actions performs validation and deployment automatically. Update tracked files locally rather than editing them on EC2.
+
+Deployment leaves the EC2 checkout in detached HEAD mode at the validated commit. Automated updates handle this; do not use a plain `git pull` there for later manual updates.
+
+## Current limitations and future improvements
+
+- Database startup uses `db.sync()` to create missing tables. Future schema changes need a reviewed migration strategy and database backups.
+- Database volume persistence is not a backup; scheduled backups and restore testing remain future work.
+- Container recreation can cause brief downtime, and deployment does not automatically roll back failures.
+- Frontend browser automation and authenticated tests against a real database would extend the current test coverage.
+- The ordinary EC2 public IPv4 can change after a stop/start. If it changes, update DNS, `EC2_HOST`, and the verified known-hosts entry as needed, or use a stable address.
+
+Existing Fly.io configuration files are retained from an earlier deployment. AWS is the current deployment target, and this GitHub Actions pipeline does not use `FLY_API_TOKEN`.
+
+## Author
+
+Tom Jordan — full-stack bootcamp project.
