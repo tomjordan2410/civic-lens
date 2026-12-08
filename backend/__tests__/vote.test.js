@@ -11,167 +11,180 @@ const { Issues } = require("../dist/src/models/api.model.js");
 const { Vote } = require("../dist/src/models/vote.model.js");
 jest.mock("../dist/src/environment.js", () => ({}));
 
-
 jest.mock("../dist/src/db.js", () => ({
     db: {
-    transaction: jest.fn(),
+        transaction: jest.fn(),
     },
 }));
 
 jest.mock("../dist/src/models/auth.model.js", () => ({
     User: {
-    findByPk: jest.fn(),
-    hasMany: jest.fn(),
+        findByPk: jest.fn(),
+        hasMany: jest.fn(),
     },
 }));
 
 jest.mock("../dist/src/models/api.model.js", () => ({
     Issues: {
-    findByPk: jest.fn(),
-    hasMany: jest.fn(),
-    belongsTo: jest.fn(),
+        findByPk: jest.fn(),
+        hasMany: jest.fn(),
+        belongsTo: jest.fn(),
     },
 }));
 
 jest.mock("../dist/src/models/vote.model.js", () => ({
     Vote: {
-    findOne: jest.fn(),
-    create: jest.fn(),
-    belongsTo: jest.fn(),
+        findOne: jest.fn(),
+        create: jest.fn(),
+        belongsTo: jest.fn(),
     },
 }));
 
+const authenticateUser = (userId = 1) => {
+    User.findByPk.mockResolvedValue({
+        id: userId,
+        fullName: "Test User",
+    });
+
+    return jwt.sign({ id: userId }, process.env.JWT_KEY, { expiresIn: "1h" });
+};
+
+const createMockIssue = (id = 1, votes = 0) => {
+    const issue = {
+        id,
+        title: "Test Issue",
+        votes,
+        increment: jest.fn(),
+        reload: jest.fn(),
+    };
+
+    issue.increment.mockImplementation(async (_field, options) => {
+        issue.votes += options.by;
+        return issue;
+    });
+
+    issue.reload.mockResolvedValue(issue);
+
+    return issue;
+};
+
+const transaction = {
+    LOCK: {
+        UPDATE: "UPDATE",
+    },
+};
+
+beforeEach(() => {
+    jest.resetAllMocks();
+
+    db.transaction.mockImplementation(async (callback) => {
+        return callback(transaction);
+    });
+});
+
 describe("POST /issues/:id/vote", () => {
-    beforeEach(() => {
-        User.findByPk.mockReset();
-        Issues.findByPk.mockReset();
-        Vote.findOne.mockReset();
-        Vote.create.mockReset();
-        db.transaction.mockReset();
-        db.transaction.mockImplementation((callback) => {
-            const transaction = {
-                LOCK: { UPDATE: "UPDATE" },
-            };
-            return callback(transaction);
-    });
-    });
-
     test("Successfully votes on an issue", async () => {
-        const user = { id: 1, fullName: "Test User" };
-        const issue = { 
-            id: 1,
-            title: "Test Issue",
-            votes: 0,
-            increment: jest.fn(),
-            reload: jest.fn().mockResolvedValue(undefined),  
-        };
+        const userId = 1;
+        const token = authenticateUser(userId);
+        const issue = createMockIssue();
 
-        issue.increment.mockImplementation(async () => {
-            issue.votes += 1;
-        });
-
-        User.findByPk.mockResolvedValue(user);
         Issues.findByPk.mockResolvedValue(issue);
         Vote.findOne.mockResolvedValue(null);
-        Vote.create.mockResolvedValue({ id: 1, userId: user.id, issueId: issue.id });
+        Vote.create.mockResolvedValue({ id: 1, userId, issueId: issue.id });
 
-        const token = jwt.sign({ id: user.id }, process.env.JWT_KEY);
-
-        const response = await request(app)
-            .post(`/issues/${issue.id}/vote`)
-            .set("Authorization", `Bearer ${token}`);
+        const response = await request(app).post(`/issues/${issue.id}/vote`).set("Authorization", `Bearer ${token}`);
 
         expect(response.status).toBe(200);
         expect(response.body).toEqual({
             votes: 1,
             hasVoted: true,
         });
+        expect(User.findByPk).toHaveBeenCalledWith(userId);
+        expect(db.transaction).toHaveBeenCalledTimes(1);
+        expect(Issues.findByPk).toHaveBeenCalledWith(
+            String(issue.id),
+            expect.objectContaining({
+                transaction,
+                lock: transaction.LOCK.UPDATE,
+            })
+        );
+        expect(Vote.findOne).toHaveBeenCalledTimes(1);
+        expect(Vote.findOne).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: { userId, issueId: issue.id },
+                transaction,
+            })
+        );
         expect(Vote.create).toHaveBeenCalledTimes(1);
         expect(Vote.create).toHaveBeenCalledWith(
-            { userId: user.id, issueId: issue.id },
-            expect.objectContaining({ transaction: expect.any(Object) })
+            { userId, issueId: issue.id },
+            expect.objectContaining({ transaction })
         );
         expect(issue.increment).toHaveBeenCalledTimes(1);
         expect(issue.increment).toHaveBeenCalledWith("votes", {
             by: 1,
-            transaction: expect.any(Object),
+            transaction,
         });
         expect(issue.reload).toHaveBeenCalledTimes(1);
-        });
+    });
 
-        test("User can vote only once", async () => {
-        const user = { id: 1, fullName: "Test User" };
-        const issue = { 
-            id: 1,
-            title: "Test Issue",
-            votes: 1,
-            increment: jest.fn(),
-            reload: jest.fn().mockResolvedValue(undefined),  
-        };
+    test("Does not create another vote when the user has already voted", async () => {
+        const userId = 1;
+        const token = authenticateUser(userId);
+        const issue = createMockIssue(1, 1);
 
-        issue.increment.mockImplementation(async () => {
-            issue.votes += 1;
-        });
-
-        User.findByPk.mockResolvedValue(user);
         Issues.findByPk.mockResolvedValue(issue);
         Vote.findOne.mockResolvedValue({
             id: 20,
-            userId: user.id,
-            issueId: issue.id
+            userId,
+            issueId: issue.id,
         });
 
-        const token = jwt.sign({ id: user.id }, process.env.JWT_KEY);
+        const response = await request(app).post(`/issues/${issue.id}/vote`).set("Authorization", `Bearer ${token}`);
 
-        const response = await request(app)
-            .post(`/issues/${issue.id}/vote`)
-            .set("Authorization", `Bearer ${token}`);
-
+        expect(response.status).toBe(200);
         expect(response.body).toEqual({
             votes: 1,
             hasVoted: true,
         });
+        expect(Vote.findOne).toHaveBeenCalledTimes(1);
         expect(Vote.create).not.toHaveBeenCalled();
         expect(issue.increment).not.toHaveBeenCalled();
         expect(issue.reload).not.toHaveBeenCalled();
-        });
+    });
 
     test("Rejects voting without a token", async () => {
-        const response = await request(app)
-        .post("/issues/1/vote");
+        const response = await request(app).post("/issues/1/vote");
 
         expect(response.status).toBe(401);
         expect(response.headers["www-authenticate"]).toBe("Bearer");
+        expect(response.body.message).toBe("Invalid or expired session. Please log in again.");
 
         expect(User.findByPk).not.toHaveBeenCalled();
         expect(db.transaction).not.toHaveBeenCalled();
+        expect(Issues.findByPk).not.toHaveBeenCalled();
+        expect(Vote.findOne).not.toHaveBeenCalled();
         expect(Vote.create).not.toHaveBeenCalled();
     });
 
     test("Non-existing issue returns 404", async () => {
-        const token = jwt.sign(
-            { id: 1 },
-            process.env.JWT_KEY,
-            { expiresIn: "1h" }
-        );
+        const token = authenticateUser();
 
-        User.findByPk.mockResolvedValue({ id: 1 });
         Issues.findByPk.mockResolvedValue(null);
 
-        const response = await request(app)
-        .post("/issues/999/vote")
-        .set("Authorization", `Bearer ${token}`);
+        const response = await request(app).post("/issues/999/vote").set("Authorization", `Bearer ${token}`);
 
         expect(response.status).toBe(404);
         expect(response.body.message).toBe("Issue not found.");
+        expect(db.transaction).toHaveBeenCalledTimes(1);
         expect(Issues.findByPk).toHaveBeenCalledWith(
             "999",
             expect.objectContaining({
-                transaction: expect.any(Object),
-                lock: "UPDATE",
+                transaction,
+                lock: transaction.LOCK.UPDATE,
             })
         );
         expect(Vote.findOne).not.toHaveBeenCalled();
         expect(Vote.create).not.toHaveBeenCalled();
     });
-    });
+});
