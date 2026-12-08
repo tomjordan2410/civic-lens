@@ -298,6 +298,22 @@ Deployment leaves the EC2 checkout in detached HEAD mode at the validated commit
 
 Existing Fly.io configuration files are retained from an earlier deployment. AWS is the current deployment target, and this GitHub Actions pipeline does not use `FLY_API_TOKEN`.
 
+## CI/CD failure verification
+
+To verify that failing tests block merging, I created a temporary branch with an intentionally failing Jest test and opened a pull request into main.
+
+GitHub Actions detected the failure, and the required status check prevented merging. After removing the test and pushing the change, CI passed again. The verification pull request was closed without merging.
+
+The deployment workflow also requires successful validation before its deployment job can run.
+
+Failed CI check:
+
+![Intentional test failure detected by CI](docs/images/ci-failure.png)
+
+CI passing after removing failing test:
+
+![Restored passing CI check](docs/images/ci-correction.png)
+
 ## Author
 
 Tom Jordan — full-stack bootcamp project.
