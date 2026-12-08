@@ -51,7 +51,7 @@ beforeEach(() => {
     jest.resetAllMocks();
 });
 
-describe("GET /issues", () => {
+describe("GET /api/issues", () => {
     test("returns issues for authenticated user", async () => {
         const token = authenticateUser();
 
@@ -68,7 +68,7 @@ describe("GET /issues", () => {
 
         Issues.findAll.mockResolvedValue(mockIssues);
 
-        const response = await request(app).get("/issues").set("Authorization", `Bearer ${token}`);
+        const response = await request(app).get("/api/issues").set("Authorization", `Bearer ${token}`);
 
         expect(response.status).toBe(200);
         expect(response.body).toEqual({
@@ -82,7 +82,7 @@ describe("GET /issues", () => {
 
         Issues.findAll.mockResolvedValue([]);
 
-        const response = await request(app).get("/issues").set("Authorization", `Bearer ${token}`);
+        const response = await request(app).get("/api/issues").set("Authorization", `Bearer ${token}`);
 
         expect(response.status).toBe(200);
         expect(response.body).toEqual({
@@ -96,7 +96,7 @@ describe("GET /issues", () => {
 
         Issues.findAll.mockRejectedValue(new Error("Database connection failed"));
 
-        const response = await request(app).get("/issues").set("Authorization", `Bearer ${token}`);
+        const response = await request(app).get("/api/issues").set("Authorization", `Bearer ${token}`);
 
         expect(response.status).toBe(500);
         expect(Issues.findAll).toHaveBeenCalledTimes(1);
@@ -104,7 +104,7 @@ describe("GET /issues", () => {
     });
 });
 
-describe("GET /issues/:id", () => {
+describe("GET /api/issues/:id", () => {
     test("returns an existing issue", async () => {
         const token = authenticateUser();
 
@@ -121,7 +121,7 @@ describe("GET /issues/:id", () => {
 
         Vote.findOne.mockResolvedValue(null);
 
-        const response = await request(app).get("/issues/10").set("Authorization", `Bearer ${token}`);
+        const response = await request(app).get("/api/issues/10").set("Authorization", `Bearer ${token}`);
 
         expect(response.status).toBe(200);
         expect(response.body).toEqual({
@@ -161,7 +161,7 @@ describe("GET /issues/:id", () => {
             issueId: 10,
         });
 
-        const response = await request(app).get("/issues/10").set("Authorization", `Bearer ${token}`);
+        const response = await request(app).get("/api/issues/10").set("Authorization", `Bearer ${token}`);
 
         expect(response.status).toBe(200);
         expect(response.body.issue.hasVoted).toBe(true);
@@ -179,7 +179,7 @@ describe("GET /issues/:id", () => {
 
         Issues.findByPk.mockResolvedValue(null);
 
-        const response = await request(app).get("/issues/999").set("Authorization", `Bearer ${token}`);
+        const response = await request(app).get("/api/issues/999").set("Authorization", `Bearer ${token}`);
 
         expect(response.status).toBe(404);
         expect(response.body.message).toBe("Issue not found. Please try again.");
@@ -192,7 +192,7 @@ describe("GET /issues/:id", () => {
 
         Issues.findByPk.mockRejectedValue(new Error("Database connection failed"));
 
-        const response = await request(app).get("/issues/10").set("Authorization", `Bearer ${token}`);
+        const response = await request(app).get("/api/issues/10").set("Authorization", `Bearer ${token}`);
 
         expect(response.status).toBe(500);
         expect(Issues.findByPk).toHaveBeenCalledTimes(1);
@@ -202,7 +202,7 @@ describe("GET /issues/:id", () => {
     });
 });
 
-describe("POST /new", () => {
+describe("POST /api/new", () => {
     test("creates a new issue for the authenticated user", async () => {
         const token = authenticateUser();
 
@@ -222,7 +222,7 @@ describe("POST /new", () => {
         Issues.create.mockResolvedValue(createdIssue);
 
         const response = await request(app)
-            .post("/new")
+            .post("/api/new")
             .set("Authorization", `Bearer ${token}`)
             .send({
                 ...issueDetails,
@@ -258,7 +258,7 @@ describe("POST /new", () => {
         const token = authenticateUser();
 
         const response = await request(app)
-            .post("/new")
+            .post("/api/new")
             .set("Authorization", `Bearer ${token}`)
             .send({
                 ...issueDetails,
@@ -275,7 +275,7 @@ describe("POST /new", () => {
 
         Issues.create.mockRejectedValue(new Error("Database connection failed"));
 
-        const response = await request(app).post("/new").set("Authorization", `Bearer ${token}`).send({
+        const response = await request(app).post("/api/new").set("Authorization", `Bearer ${token}`).send({
             title: "New Issue",
             description: "Test description",
         });
@@ -286,7 +286,7 @@ describe("POST /new", () => {
     });
 });
 
-describe("PUT /issues/:id", () => {
+describe("PUT /api/issues/:id", () => {
     test("allows owner to update their issue", async () => {
         const token = authenticateUser();
 
@@ -311,7 +311,7 @@ describe("PUT /issues/:id", () => {
             update,
         });
 
-        const response = await request(app).put("/issues/10").set("Authorization", `Bearer ${token}`).send({
+        const response = await request(app).put("/api/issues/10").set("Authorization", `Bearer ${token}`).send({
             title: "Updated Title",
         });
 
@@ -345,7 +345,7 @@ describe("PUT /issues/:id", () => {
             update,
         });
 
-        const response = await request(app).put("/issues/10").set("Authorization", `Bearer ${token}`).send({
+        const response = await request(app).put("/api/issues/10").set("Authorization", `Bearer ${token}`).send({
             title: "Changed by another user",
         });
         expect(response.status).toBe(403);
@@ -359,7 +359,7 @@ describe("PUT /issues/:id", () => {
 
         Issues.findByPk.mockResolvedValue(null);
 
-        const response = await request(app).put("/issues/999").set("Authorization", `Bearer ${token}`).send({
+        const response = await request(app).put("/api/issues/999").set("Authorization", `Bearer ${token}`).send({
             title: "Trying to update a non-existing issue",
         });
 
@@ -389,7 +389,7 @@ describe("PUT /issues/:id", () => {
         });
 
         const response = await request(app)
-            .put("/issues/10")
+            .put("/api/issues/10")
             .set("Authorization", `Bearer ${token}`)
             .send(issueDetails);
 
@@ -422,7 +422,7 @@ describe("PUT /issues/:id", () => {
             update,
         });
 
-        const response = await request(app).put("/issues/10").set("Authorization", `Bearer ${token}`).send({
+        const response = await request(app).put("/api/issues/10").set("Authorization", `Bearer ${token}`).send({
             title: "Updated Title",
             userId: 999,
             votes: 1000,
@@ -459,7 +459,7 @@ describe("PUT /issues/:id", () => {
             update,
         });
 
-        const response = await request(app).put("/issues/10").set("Authorization", `Bearer ${token}`).send({
+        const response = await request(app).put("/api/issues/10").set("Authorization", `Bearer ${token}`).send({
             title: "Updated Title",
         });
 
@@ -470,7 +470,7 @@ describe("PUT /issues/:id", () => {
     });
 });
 
-describe("DELETE /issues/:id", () => {
+describe("DELETE /api/issues/:id", () => {
     test("allows owner to delete their issue", async () => {
         const token = authenticateUser();
 
@@ -483,7 +483,7 @@ describe("DELETE /issues/:id", () => {
             destroy,
         });
 
-        const response = await request(app).delete("/issues/10").set("Authorization", `Bearer ${token}`);
+        const response = await request(app).delete("/api/issues/10").set("Authorization", `Bearer ${token}`);
 
         expect(response.status).toBe(200);
         expect(response.body.message).toBe("Issue deleted");
@@ -503,7 +503,7 @@ describe("DELETE /issues/:id", () => {
             destroy,
         });
 
-        const response = await request(app).delete("/issues/10").set("Authorization", `Bearer ${token}`);
+        const response = await request(app).delete("/api/issues/10").set("Authorization", `Bearer ${token}`);
 
         expect(response.status).toBe(403);
         expect(response.body.message).toBe("You can only modify your own issues.");
@@ -516,7 +516,7 @@ describe("DELETE /issues/:id", () => {
 
         Issues.findByPk.mockResolvedValue(null);
 
-        const response = await request(app).delete("/issues/999").set("Authorization", `Bearer ${token}`);
+        const response = await request(app).delete("/api/issues/999").set("Authorization", `Bearer ${token}`);
 
         expect(response.status).toBe(404);
         expect(response.body.message).toBe("Issue not found. Please try again.");
@@ -535,7 +535,7 @@ describe("DELETE /issues/:id", () => {
             destroy,
         });
 
-        const response = await request(app).delete("/issues/10").set("Authorization", `Bearer ${token}`);
+        const response = await request(app).delete("/api/issues/10").set("Authorization", `Bearer ${token}`);
 
         expect(response.status).toBe(500);
         expect(Issues.findByPk).toHaveBeenCalledWith("10");
@@ -546,9 +546,9 @@ describe("DELETE /issues/:id", () => {
 
 describe("Unauthenticated issue changes", () => {
     test.each([
-        ["post", "/new"],
-        ["put", "/issues/10"],
-        ["delete", "/issues/10"],
+        ["post", "/api/new"],
+        ["put", "/api/issues/10"],
+        ["delete", "/api/issues/10"],
     ])("rejects %s %s without a token", async (method, path) => {
         const response = await request(app)[method](path).send({
             title: "Unauthenticated Issue",
@@ -571,7 +571,7 @@ describe("Unauthenticated issue changes", () => {
     ])("rejects requests using: %s", async (_label, createToken) => {
         const token = createToken();
 
-        const response = await request(app).post("/new").set("Authorization", `Bearer ${token}`).send({
+        const response = await request(app).post("/api/new").set("Authorization", `Bearer ${token}`).send({
             title: "New Issue",
             description: "Test description",
         });
@@ -586,7 +586,7 @@ describe("Unauthenticated issue changes", () => {
 
         User.findByPk.mockResolvedValue(null);
 
-        const response = await request(app).post("/new").set("Authorization", `Bearer ${token}`).send({
+        const response = await request(app).post("/api/new").set("Authorization", `Bearer ${token}`).send({
             title: "New Issue",
             description: "Test description",
         });

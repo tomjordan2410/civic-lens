@@ -43,7 +43,7 @@ beforeEach(() => {
     jest.resetAllMocks();
 });
 
-describe("POST /register", () => {
+describe("POST /api/register", () => {
     const validRegistration = {
         fullName: "Test User",
         email: "test@example.com",
@@ -63,7 +63,7 @@ describe("POST /register", () => {
             };
         });
 
-        const response = await request(app).post("/register").send(validRegistration);
+        const response = await request(app).post("/api/register").send(validRegistration);
 
         expect(response.status).toBe(201);
         expect(response.body.user).toEqual({
@@ -109,7 +109,7 @@ describe("POST /register", () => {
         ["object password", { password: {} }],
     ])("rejects registration with %s", async (_label, invalidFields) => {
         const response = await request(app)
-            .post("/register")
+            .post("/api/register")
             .send({
                 ...validRegistration,
                 ...invalidFields,
@@ -129,7 +129,7 @@ describe("POST /register", () => {
         });
 
         const response = await request(app)
-            .post("/register")
+            .post("/api/register")
             .send({
                 ...validRegistration,
                 fullName: "   Test User  ",
@@ -147,7 +147,7 @@ describe("POST /register", () => {
     test("returns 500 when creating a user fails", async () => {
         User.create.mockRejectedValue(new Error("Database connection failed"));
 
-        const response = await request(app).post("/register").send(validRegistration);
+        const response = await request(app).post("/api/register").send(validRegistration);
 
         expect(response.status).toBe(500);
         expect(User.create).toHaveBeenCalledTimes(1);
@@ -163,7 +163,7 @@ describe("POST /register", () => {
             })
         );
 
-        const response = await request(app).post("/register").send(validRegistration);
+        const response = await request(app).post("/api/register").send(validRegistration);
 
         expect(response.status).toBe(409);
         expect(response.body.message).toBe("An account with this email already exists.");
@@ -173,7 +173,7 @@ describe("POST /register", () => {
     });
 });
 
-describe("POST /login", () => {
+describe("POST /api/login", () => {
     const validLogin = {
         email: "test@example.com",
         password: "TestPassword123",
@@ -190,7 +190,7 @@ describe("POST /login", () => {
             dataValues: storedUser,
         });
 
-        const response = await request(app).post("/login").send(validLogin);
+        const response = await request(app).post("/api/login").send(validLogin);
 
         expect(response.status).toBe(200);
         expect(User.findOne).toHaveBeenCalledTimes(1);
@@ -218,7 +218,7 @@ describe("POST /login", () => {
     test("rejects an unknown email", async () => {
         User.findOne.mockResolvedValue(null);
 
-        const response = await request(app).post("/login").send(validLogin);
+        const response = await request(app).post("/api/login").send(validLogin);
 
         expect(response.status).toBe(401);
         expect(response.body.message).toBe("Invalid email or password.");
@@ -235,7 +235,7 @@ describe("POST /login", () => {
             },
         });
 
-        const response = await request(app).post("/login").send(validLogin);
+        const response = await request(app).post("/api/login").send(validLogin);
 
         expect(response.status).toBe(401);
         expect(response.body.message).toBe("Invalid email or password.");
@@ -255,7 +255,7 @@ describe("POST /login", () => {
         });
 
         const response = await request(app)
-            .post("/login")
+            .post("/api/login")
             .send({
                 ...validLogin,
                 email: "    TEST@Example.COM  ",
@@ -281,7 +281,7 @@ describe("POST /login", () => {
         ["object password", { password: {} }],
     ])("rejects login with %s", async (_label, invalidFields) => {
         const response = await request(app)
-            .post("/login")
+            .post("/api/login")
             .send({
                 ...validLogin,
                 ...invalidFields,
@@ -296,7 +296,7 @@ describe("POST /login", () => {
     test("returns 500 when retrieving a user fails", async () => {
         User.findOne.mockRejectedValue(new Error("Database connection failed"));
 
-        const response = await request(app).post("/login").send(validLogin);
+        const response = await request(app).post("/api/login").send(validLogin);
 
         expect(response.status).toBe(500);
         expect(User.findOne).toHaveBeenCalledTimes(1);
@@ -305,7 +305,7 @@ describe("POST /login", () => {
     });
 });
 
-describe("GET /issues authentication", () => {
+describe("GET /api/issues authentication", () => {
     test.each([
         ["missing token", () => undefined],
         ["invalid token", () => "Bearer invalidtoken"],
@@ -320,7 +320,7 @@ describe("GET /issues authentication", () => {
     ])("rejects requests with %s", async (_label, createHeader) => {
         const authorization = createHeader();
 
-        const req = request(app).get("/issues");
+        const req = request(app).get("/api/issues");
 
         if (authorization !== undefined) {
             req.set("Authorization", authorization);
@@ -346,7 +346,7 @@ describe("GET /issues authentication", () => {
 
         Issues.findAll.mockResolvedValue([]);
 
-        const response = await request(app).get("/issues").set("Authorization", `Bearer ${token}`);
+        const response = await request(app).get("/api/issues").set("Authorization", `Bearer ${token}`);
 
         expect(response.status).toBe(200);
         expect(User.findByPk).toHaveBeenCalledWith(1);
@@ -359,7 +359,7 @@ describe("GET /issues authentication", () => {
 
         User.findByPk.mockResolvedValue(null);
 
-        const response = await request(app).get("/issues").set("Authorization", `Bearer ${token}`);
+        const response = await request(app).get("/api/issues").set("Authorization", `Bearer ${token}`);
 
         expect(response.status).toBe(401);
         expect(response.body.message).toBe("Invalid or expired session. Please log in again.");
@@ -372,11 +372,21 @@ describe("GET /issues authentication", () => {
 
         User.findByPk.mockRejectedValue(new Error("Database connection failed"));
 
-        const response = await request(app).get("/issues").set("Authorization", `Bearer ${token}`);
+        const response = await request(app).get("/api/issues").set("Authorization", `Bearer ${token}`);
 
         expect(response.status).toBe(500);
         expect(User.findByPk).toHaveBeenCalledTimes(1);
         expect(Issues.findAll).not.toHaveBeenCalled();
         expect(response.text).not.toContain("Database connection failed");
+    });
+});
+
+
+describe("GET /api/health", () => {
+    test("is available without a session", async () => {
+        const response = await request(app).get("/api/health");
+        expect(response.status).toBe(200);
+        expect(response.body).toEqual({ status: "ok" });
+        expect(User.findByPk).not.toHaveBeenCalled();
     });
 });

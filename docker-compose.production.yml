@@ -1,39 +1,56 @@
 services:
   db:
     image: postgres:18
+    restart: unless-stopped
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: localpassword
+      POSTGRES_USER: app_user
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the root .env file}"
       POSTGRES_DB: civic_lens
     volumes:
       - postgres_data:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d civic_lens"]
+      test: ["CMD-SHELL", "pg_isready -U app_user -d civic_lens"]
       interval: 5s
       timeout: 5s
       retries: 10
 
   backend:
     build: ./backend
+    restart: unless-stopped
     environment:
       NODE_ENV: production
       HOST: "0.0.0.0"
       PORT: "4000"
-      DB_URL: "postgres://postgres:localpassword@db:5432/civic_lens"
+      DB_URL: "postgres://app_user:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@db:5432/civic_lens"
       JWT_KEY: "${JWT_KEY:?Set JWT_KEY in the root .env file}"
       SALT: "10"
     depends_on:
       db:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/api/health').then(r => { if (!r.ok) process.exit(1); }).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 6
 
   client:
     build:
       context: ./client
       dockerfile: Dockerfile.production
+    restart: unless-stopped
+    environment:
+      API_UPSTREAM: "backend:4000"
     ports:
-      - "8080:80"
+      - "127.0.0.1:8080:80"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
 
 volumes:
   postgres_data:

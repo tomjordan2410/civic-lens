@@ -1,6 +1,6 @@
 :80 {
-    handle_path /api/* {
-        reverse_proxy https://civic-lens-api-tj.fly.dev {
+    handle /api/* {
+        reverse_proxy {$API_UPSTREAM:https://civic-lens-api-tj.fly.dev} {
             header_up Host {upstream_hostport}
         }
     }
