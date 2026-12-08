@@ -82,7 +82,7 @@ beforeEach(() => {
     });
 });
 
-describe("POST /issues/:id/vote", () => {
+describe("POST /api/issues/:id/vote", () => {
     test("Successfully votes on an issue", async () => {
         const userId = 1;
         const token = authenticateUser(userId);
@@ -92,7 +92,7 @@ describe("POST /issues/:id/vote", () => {
         Vote.findOne.mockResolvedValue(null);
         Vote.create.mockResolvedValue({ id: 1, userId, issueId: issue.id });
 
-        const response = await request(app).post(`/issues/${issue.id}/vote`).set("Authorization", `Bearer ${token}`);
+        const response = await request(app).post(`/api/issues/${issue.id}/vote`).set("Authorization", `Bearer ${token}`);
 
         expect(response.status).toBe(200);
         expect(response.body).toEqual({
@@ -140,7 +140,7 @@ describe("POST /issues/:id/vote", () => {
             issueId: issue.id,
         });
 
-        const response = await request(app).post(`/issues/${issue.id}/vote`).set("Authorization", `Bearer ${token}`);
+        const response = await request(app).post(`/api/issues/${issue.id}/vote`).set("Authorization", `Bearer ${token}`);
 
         expect(response.status).toBe(200);
         expect(response.body).toEqual({
@@ -154,7 +154,7 @@ describe("POST /issues/:id/vote", () => {
     });
 
     test("Rejects voting without a token", async () => {
-        const response = await request(app).post("/issues/1/vote");
+        const response = await request(app).post("/api/issues/1/vote");
 
         expect(response.status).toBe(401);
         expect(response.headers["www-authenticate"]).toBe("Bearer");
@@ -172,7 +172,7 @@ describe("POST /issues/:id/vote", () => {
 
         Issues.findByPk.mockResolvedValue(null);
 
-        const response = await request(app).post("/issues/999/vote").set("Authorization", `Bearer ${token}`);
+        const response = await request(app).post("/api/issues/999/vote").set("Authorization", `Bearer ${token}`);
 
         expect(response.status).toBe(404);
         expect(response.body.message).toBe("Issue not found.");

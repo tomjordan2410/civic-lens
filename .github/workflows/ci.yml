@@ -1,0 +1,53 @@
+name: Continuous Integration
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Build, test, and verify containers
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Disposable CI database; these are not production credentials.
+      POSTGRES_PASSWORD: ci_database_password
+      JWT_KEY: ci_only_jwt_key_not_for_production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            client/package-lock.json
+      - name: Install backend dependencies
+        run: npm ci
+        working-directory: backend
+      - name: Build backend
+        run: npm run build
+        working-directory: backend
+      - name: Run backend tests
+        run: npm test -- --ci --runInBand
+        working-directory: backend
+      - name: Install frontend dependencies
+        run: npm ci
+        working-directory: client
+      - name: Build frontend
+        run: npm run build
+        working-directory: client
+      - name: Build and start production containers
+        run: docker compose --project-name civic-lens-ci -f docker-compose.production.yml up -d --build --wait --wait-timeout 180
+      - name: Check frontend and proxied API
+        run: node scripts/smoke.mjs
+      - name: Container logs on failure
+        if: failure()
+        run: docker compose --project-name civic-lens-ci -f docker-compose.production.yml logs --tail=100
+      - name: Remove disposable CI containers and data
+        if: always()
+        run: docker compose --project-name civic-lens-ci -f docker-compose.production.yml down --volumes

@@ -4,7 +4,7 @@ interface RequestOptions { method?: string; body?: unknown; token?: string }
 
 const API_URL = import.meta.env.PROD
     ? "/api"
-    : "http://127.0.0.1:4000";
+    : "http://127.0.0.1:4000/api";
 
 async function request<T>(endpoint: string, { method = "GET", body, token }: RequestOptions = {}): Promise<T> {
     const response = await fetch(`${API_URL}/${endpoint}`, {

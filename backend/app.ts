@@ -43,8 +43,11 @@ app.use(headers)
 app.use(rateLimiter)
 app.use(express.json())
 app.use(cors())
-app.use(authValidator, authRoutes)
-app.use(validateRoutes, routes)
+app.get("/api/health", (_req, res) => {
+    res.json({ status: "ok" });
+});
+app.use("/api", authValidator, authRoutes)
+app.use("/api", validateRoutes, routes)
 app.use(errorHandler)
 
 
