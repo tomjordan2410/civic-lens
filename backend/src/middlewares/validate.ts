@@ -30,8 +30,16 @@ let validateSession: RequestHandler = (req, res, next) => {
 			})
 		}
 
+		if (!payload || typeof payload === "string" || payload.id == null) {
+			return res
+			.set("WWW-Authenticate", "Bearer")
+			.status(401).json({
+				message: "Invalid or expired session. Please log in again."
+			})
+		}
+
 		try {
-    const user = await User.findByPk((payload as jwt.JwtPayload).id)
+    const user = await User.findByPk(payload.id)
 
     if (!user) {
         return res
